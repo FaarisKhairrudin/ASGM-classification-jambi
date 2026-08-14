@@ -4,52 +4,73 @@ Repository ini berisi skrip pemrosesan Google Earth Engine (GEE), skrip validasi
 
 ---
 
-## 📁 Struktur Repositori & Fungsi File
+## 📁 Struktur Repositori & Penjelasan File
 
 ### 1. 🟢 Google Earth Engine Scripts (`Code/`)
-Kumpulan skrip JavaScript untuk dijalankan di Google Earth Engine Code Editor:
+Skrip JavaScript untuk dijalankan pada Google Earth Engine (GEE) Code Editor:
 
-- **`Code/01_visual_playground.js`**: Skrip eksplorasi visual komposit citra Sentinel-2 / Landsat-8 dan indeks spektral (NDVI, NDWI, mNDWI, BSI).
-- **`Code/02_modelling_predict.js`**: Skrip klasifikasi Machine Learning (Random Forest) untuk memprediksi lokasi ASGM/PETI di Provinsi Jambi.
-- **`Code/03_raster_to_vector.js`**: Konversi hasil raster klasifikasi ASGM menjadi poligon vektor (Shapefile/Asset).
-- **`Code/04_export_clean_vector.js`**: Pembersihan poligon ASGM (filtering luasan minimum 0.5 Ha) dan ekspor vektor akhir ke Google Drive / GEE Asset.
+- **`Code/01_visual_playground.js`**: Eksplorasi visual komposit citra Sentinel-2 / Landsat-8 dan indeks spektral (NDVI, NDWI, mNDWI, BSI).
+- **`Code/02_modelling_predict.js`**: Pemodelan klasifikasi Machine Learning (Random Forest) untuk memprediksi lokasi ASGM/PETI di Provinsi Jambi.
+- **`Code/03_raster_to_vector.js`**: Konversi hasil raster klasifikasi ASGM menjadi poligon vektor.
+- **`Code/04_export_clean_vector.js`**: Pembersihan poligon ASGM (filtering luasan minimum 0.5 Ha) dan ekspor vektor hasil klasifikasi ke Google Drive / GEE Asset.
 - **`Code/05_ui_analysis_prediction.js`**: Antarmuka pengguna (UI Dashboard) interaktif di GEE untuk analisis sebaran dan perubahan area ASGM.
-- **`Code/06_generate_csv_report.js`**: Skrip otomatisasi rekapitulasi statistik luasan ASGM per wilayah ke format CSV.
-- **`Code/DOKUMENTASI.md`**: Dokumentasi alur kerja dan penjelasan teknis setiap skrip GEE.
+- **`Code/06_generate_csv_report.js`**: Otomatisasi rekapitulasi statistik luasan ASGM per wilayah ke format CSV.
+- **`Code/DOKUMENTASI.md`**: Panduan alur kerja dan penjelasan teknis skrip GEE.
 
 ---
 
-### 2. 🐍 Python Processing & Validation Scripts (`Data/`)
-Skrip Python 3.x (berbasis `GeoPandas`, `Matplotlib`, `Pandas`, dan `OpenPyXL`) untuk pengolahan & validasi spasial lokal:
+### 2. 🐍 Python Validation & Map Scripts (`Data/`)
+Skrip Python 3.x (`GeoPandas`, `Matplotlib`, `Pandas`, `OpenPyXL`) untuk pengolahan & validasi spasial lokal:
 
-- **`Data/validate_asgm.py`**: Skrip validasi tumpang susun spasial (*Spatial Overlay*) antara poligon prediksi ASGM 2022 dengan data survei lapangan `DATA PETI.xlsx` per desa.
-- **`Data/generate_village_maps_v2.py`**: Skrip untuk mendownload basemap satelit historis **Esri Wayback (2022)** dan meng-generate gambar peta resolusi tinggi (PNG) per desa lengkap dengan garis batas desa dan poligon PETI terdeteksi.
-- **`Data/build_excel_tanpa_luas.py`**: Skrip untuk membuat laporan Excel validasi v1 (mengikuti format tabel survei asli + kolom jumlah cluster terdeteksi).
-- **`Data/build_excel_dengan_luas.py`**: Skrip untuk membuat laporan Excel validasi v2 (format asli + kolom jumlah cluster + estimasi total luas Ha).
+- **`Data/validate_asgm.py`**: Melakukan tumpang susun spasial (*Spatial Overlay*) antara poligon hasil prediksi ASGM 2022 dengan data survei lapangan `DATA PETI.xlsx` per desa.
+- **`Data/generate_village_maps_v2.py`**: Mengunduh basemap satelit historis **Esri Wayback (2022)** dan menghasilkan gambar peta resolusi tinggi (PNG) per desa lengkap dengan garis batas desa dan poligon PETI terdeteksi.
+- **`Data/build_excel_tanpa_luas.py`**: Menggabungkan hasil prediksi ke file Excel survei asli (`DATA PETI.xlsx`) ➔ Menghasilkan `DATA_PETI_Prediksi_v1_tanpa_luas.xlsx`.
+- **`Data/build_excel_dengan_luas.py`**: Menggabungkan hasil prediksi ➔ Menghasilkan `DATA_PETI_Prediksi_v2_dengan_luas.xlsx` (termasuk kolom estimasi total luas Ha).
 
 ---
 
-### 3. 📊 Dataset & Hasil Validasi (`Data/`)
+### 3. 📊 Data Survei PETI & Hasil Validasi (`Data/`)
 
-- **`Data/DATA PETI.xlsx`**: Data survei lapangan awal mengenai titik/lokasi aktivitas PETI di Kabupaten Tebo dan Bungo.
-- **`Data/DATA_PETI_Prediksi_v1_tanpa_luas.xlsx`**: Laporan Excel validasi v1.
-- **`Data/DATA_PETI_Prediksi_v2_dengan_luas.xlsx`**: Laporan Excel validasi v2.
-- **`Data/Hasil_Validasi_PETI_Per_Desa.xlsx`**: Tabel rekapitulasi matriks validasi (TP, FP, FN, TN) per desa.
+- **`Data/DATA PETI.xlsx`**: **[Data Utama]** Data survei lapangan mengenai titik/lokasi dan keberadaan aktivitas PETI di Kabupaten Tebo dan Bungo.
+- **`Data/DATA_PETI_Prediksi_v1_tanpa_luas.xlsx`**: File Excel gabungan survei + kolom jumlah cluster PETI terdeteksi 2022.
+- **`Data/DATA_PETI_Prediksi_v2_dengan_luas.xlsx`**: File Excel gabungan survei + kolom jumlah cluster & total luas (Ha).
+- **`Data/Hasil_Validasi_PETI_Per_Desa.xlsx`**: Rekapitulasi matriks validasi (TP, FP, FN, TN) per desa.
 - **`Data/Batas Wilayah/Batas_Desa_Tebo_Bungo.geojson`**: Layer vektor poligon batas desa/kelurahan resmi (HDX UN OCHA) Kabupaten Tebo dan Bungo (~1 MB).
-- **`Data/Batas Wilayah/Batas_Desa_Hasil_Validasi.geojson`**: Layer poligon desa yang dilengkapi atribut statistik hasil validasi.
+- **`Data/Batas Wilayah/Batas_Desa_Hasil_Validasi.geojson`**: Layer poligon desa yang dilengkapi atribut hasil validasi.
 
 ---
 
-## 🚀 Alur Kerja Singkat
+## ⚙️ Prasyarat & Cara Menjalankan (Versi 2022)
 
-1. **Pemodelan & Prediksi (GEE)**:
-   Jalankan `Code/02_modelling_predict.js` ➔ `03` ➔ `04_export_clean_vector.js` untuk mengekspor poligon ASGM.
+> ⚠️ **PENTING**: Skrip Python validasi dan pembuat peta memerlukan **File Shapefile (SHP) Hasil Prediksi ASGM 2022**. 
+>
+> File Shapefile ini di-generate dari skrip GEE `Code/04_export_clean_vector.js` (misalnya: `ASGM_Jambi_2022_Clean_V2.shp`). Karena ukurannya besar, file SHP tersebut di-ignore oleh git dan **perlu disediakan secara lokal** di folder komputer Anda.
 
-2. **Validasi Spasial per Desa (Python)**:
-   Jalankan `python Data/validate_asgm.py` untuk mengawinkan poligon prediksi dengan data survei `DATA PETI.xlsx`.
+### 📌 Langkah Menjalankan:
 
-3. **Generasi Laporan Excel**:
-   Jalankan `python Data/build_excel_tanpa_luas.py` atau `python Data/build_excel_dengan_luas.py`.
+1. **Unduh/Ekspor Shapefile Prediksi 2022**:
+   Jalankan skrip GEE `Code/04_export_clean_vector.js` di GEE Code Editor untuk mengekspor Shapefile ASGM 2022 ke Google Drive, lalu unduh ke folder `Data/ASGM_JAMBI_2022_V2/`.
 
-4. **Visualisasi Peta Satelit per Desa**:
-   Jalankan `python Data/generate_village_maps_v2.py` untuk menghasilkan peta visual satelit 2022 di folder `Data/Peta_Per_Desa_V2/`.
+2. **Sesuaikan Path File (Jika Berbeda)**:
+   Buka skrip Python (misal `Data/validate_asgm.py` atau `Data/generate_village_maps_v2.py`), pastikan variabel path menunjuk ke lokasi Shapefile 2022 Anda:
+   ```python
+   asgm_path = "Data/ASGM_JAMBI_2022_V2/ASGM_Jambi_2022_Clean_V2.shp"
+   ```
+
+3. **Jalankan Validasi Spasial**:
+   ```bash
+   python Data/validate_asgm.py
+   ```
+
+4. **Generate Laporan Excel Gabungan `DATA PETI`**:
+   ```bash
+   python Data/build_excel_tanpa_luas.py
+   # atau
+   python Data/build_excel_dengan_luas.py
+   ```
+
+5. **Generate Gambar Peta Satelit per Desa**:
+   ```bash
+   python Data/generate_village_maps_v2.py
+   ```
+   *Gambar peta PNG resolusi tinggi akan tersimpan otomatis di folder `Data/Peta_Per_Desa_V2/`.*
