@@ -1,0 +1,23 @@
+# Python Virtual Environment
+.venv/
+env/
+venv/
+
+# Large Archives & Heavy GIS Data
+Data/hdx_admin.zip
+Data/hdx_extracted/
+Data/Batas Wilayah/*.rar
+Data/Batas Wilayah/KAB_BUNGO/
+Data/Batas Wilayah/KAB_TEBO/
+Data/ASGM_JAMBI_2022_V2/
+
+# Generated Map Images (Heavy PNGs)
+Data/Peta_Per_Desa/
+Data/Peta_Per_Desa_V2/
+
+# Python Cache & OS Junk
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+Thumbs.db
