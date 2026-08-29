@@ -158,7 +158,85 @@ function addL8Indices(img) {
 }
 
 // ============================================================
-// 4. DATA STACKING (45 Covariates)
+// 3.5 FITUR TAMBAHAN — STATIK (Tidak berubah antar tahun)
+// Sumber: DEM SRTM (Slope, Elevasi) & JRC Water (Jarak ke Sungai)
+// ============================================================
+
+// --- A. DEM: Slope & Elevasi ---
+var dem = ee.Image('USGS/SRTMGL1_003');
+var slope = ee.Terrain.slope(dem).clip(aoi).rename('slope').toFloat();
+var elevation = dem.rename('elevation').clip(aoi).toFloat();
+
+// --- B. JRC Global Surface Water ---
+// Digunakan untuk: (1) fitur dist_to_river, (2) masking output gosong pasir sungai
+var jrc = ee.Image('JRC/GSW1_4/GlobalSurfaceWater');
+var waterOccurrence = jrc.select('occurrence').unmask(0);
+
+// riverMask: piksel yang >= 30% dari waktu tergenang = sungai/kanal/danau
+var riverMask = waterOccurrence.gt(30);
+
+// dist_to_river (meter): jarak setiap piksel ke jaringan sungai terdekat
+// Logika: ASGM selalu dekat sungai (dist rendah); kebun/sawah jauh (dist tinggi)
+// Membantu RF membedakan FP pertanian yang jauh dari watercourse
+// Resolusi JRC = 30m/pixel → multiply(30) untuk konversi ke meter
+var distToRiver = riverMask.not()
+    .fastDistanceTransform({ neighborhood: 1000, units: 'pixels', metric: 'squared_euclidean' })
+    .sqrt()
+    .multiply(30)
+    .unmask(30000)
+    .clip(aoi).rename('dist_to_river').toFloat();
+
+// permanentWaterMask: piksel yang > 70% waktu adalah air = gosong / danau tetap
+// Digunakan untuk MASKING OUTPUT, bukan fitur training
+// Tujuan: menghilangkan noise prediksi di badan sungai (sandbar/gosong pasir)
+// tanpa menghapus deteksi tambang di TEPIAN sungai
+var permanentWaterMask = waterOccurrence.gt(70);
+
+// --- C. Fungsi bantu: Temporal Stability (per-tahun) ---
+// NDVI_stdDev: Pertanian = fluktuatif (tinggi); Tambang = stabil rendah (rendah)
+// BSI_stdDev : Tambang = persistently bare/high BSI (rendah); Pertanian berubah (tinggi)
+function computeTemporalFeatures(aoi, start_date, end_date) {
+    var s2Col = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+        .filterBounds(aoi).filterDate(start_date, end_date)
+        .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 30))
+        .map(function (img) {
+            var qa   = img.select('QA60');
+            var mask = qa.bitwiseAnd(1 << 10).eq(0).and(qa.bitwiseAnd(1 << 11).eq(0));
+            var imgM = img.updateMask(mask);
+            var ndvi = imgM.normalizedDifference(['B8', 'B4']).rename('NDVI');
+            var bsi  = imgM.expression('((B11+B4)-(B8+B2))/((B11+B4)+(B8+B2))', {
+                'B11': imgM.select('B11'), 'B4': imgM.select('B4'),
+                'B8':  imgM.select('B8'),  'B2': imgM.select('B2')
+            }).rename('BSI');
+            return ndvi.addBands(bsi);
+        });
+    return {
+        ndviStdDev: s2Col.select('NDVI').reduce(ee.Reducer.stdDev())
+            .rename('NDVI_stdDev').unmask(0).clip(aoi).toFloat(),
+        bsiStdDev: s2Col.select('BSI').reduce(ee.Reducer.stdDev())
+            .rename('BSI_stdDev').unmask(0).clip(aoi).toFloat()
+    };
+}
+
+// --- D. Fungsi bantu: Dynamic Features (per-tahun dari s2Comp) ---
+// CI yang sudah ada = (B4-B3)/(B4+B3) = NDTI (tidak perlu tambah lagi)
+// Hanya menambahkan JARAK ke air keruh (turbid water = kolam tailing PETI)
+function computeDynamicFeatures(s2CompWithIndices, aoi) {
+    var mndwiBand = s2CompWithIndices.select('MNDWI');
+    var ciBand    = s2CompWithIndices.select('CI'); // CI = NDTI = (B4-B3)/(B4+B3)
+    var turbidWater = mndwiBand.gt(0).and(ciBand.gt(0.1));
+    return {
+        distTurbidWater: turbidWater.not()
+            .fastDistanceTransform({ neighborhood: 200, units: 'pixels', metric: 'squared_euclidean' })
+            .sqrt()
+            .multiply(10)
+            .unmask(2000)
+            .clip(aoi).rename('dist_turbid_water').toFloat()
+    };
+}
+
+// ============================================================
+// 4. DATA STACKING (51 Covariates = 45 original + 6 baru)
 // ============================================================
 
 var s2Full = getS2Clean(aoi, START_DATE, END_DATE);
@@ -206,12 +284,24 @@ var radarIndices = ee.Image.cat([rfdi, ndi_palsar, dpsvi_s1]);
 var textures = s1Comp.select('VV').multiply(100).toInt().glcmTexture({ size: 4 })
     .select(['VV_asm', 'VV_contrast', 'VV_var', 'VV_ent']).toFloat();
 
+// --- Hitung fitur baru untuk tahun training ---
+var temporalFeatures = computeTemporalFeatures(aoi, START_DATE, END_DATE);
+var dynamicFeatures  = computeDynamicFeatures(s2Comp, aoi);
+
 var featureStack = s2Comp
     .addBands(l8Comp)
     .addBands(s1Comp.select(['VV', 'VH']))
     .addBands(palsar2022.select(['HH_sigma0', 'HV_sigma0']))
     .addBands(radarIndices)
     .addBands(textures)
+    // === 6 FITUR BARU (Anti-False Positive) ===
+    .addBands(dynamicFeatures.distTurbidWater)   // jarak ke kolam air keruh/tailing
+    .addBands(temporalFeatures.ndviStdDev)        // stabilitas temporal NDVI
+    .addBands(temporalFeatures.bsiStdDev)         // stabilitas temporal BSI
+    .addBands(slope)                              // kelerengan (SRTM)
+    .addBands(elevation)                          // elevasi (SRTM)
+    .addBands(distToRiver)                        // jarak ke jaringan sungai (JRC)
+    // ==========================================
     .unmask(0).toFloat();
 
 // ============================================================
@@ -220,20 +310,12 @@ var featureStack = s2Comp
 
 print('Starting Normalization...');
 
-// var stats = featureStack.reduceRegion({
-//   reducer: ee.Reducer.minMax(),
-//   geometry: aoi,
-//   scale: 2000,
-//   bestEffort: true,
-//   maxPixels: 1e9
-// });
 var stats = featureStack.reduceRegion({
     reducer: ee.Reducer.mean().combine({
         reducer2: ee.Reducer.stdDev(),
         sharedInputs: true
     }),
     geometry: aoi,
-    // scale: 10,
     scale: 500,
     maxPixels: 1e13,
     tileScale: 16
@@ -242,15 +324,9 @@ var stats = featureStack.reduceRegion({
 var bandNames = featureStack.bandNames();
 
 var normalizedImages = bandNames.map(function (b) {
-    // var min = ee.Number(stats.get(ee.String(b).cat('_min')));
-    // var max = ee.Number(stats.get(ee.String(b).cat('_max')));
-    // var band = featureStack.select([b]);
-    // var denominator = max.subtract(min).max(1e-6);
-    // return band.subtract(min).divide(denominator).rename([b]).toFloat();
     var band = featureStack.select([b]);
     var mean = ee.Number(stats.get(ee.String(b).cat('_mean')));
-    var std = ee.Number(stats.get(ee.String(b).cat('_stdDev')));
-
+    var std  = ee.Number(stats.get(ee.String(b).cat('_stdDev')));
     return band.subtract(mean)
         .divide(std.max(1e-6))
         .rename([b])
@@ -259,7 +335,7 @@ var normalizedImages = bandNames.map(function (b) {
 
 var normalizedStack = ee.ImageCollection.fromImages(normalizedImages).toBands().rename(bandNames);
 
-print('Total Covariates:', normalizedStack.bandNames().length());
+print('Total Covariates (harus ~51):', normalizedStack.bandNames().length());
 print('Covariates Names:', normalizedStack.bandNames());
 
 // ============================================================
@@ -319,6 +395,12 @@ print('F1-Score ASGM:', ee.Number(2).multiply(confusionMatrix.consumersAccuracy(
     .multiply(confusionMatrix.producersAccuracy().get([1, 0]))
     .divide(confusionMatrix.consumersAccuracy().get([0, 1]).add(confusionMatrix.producersAccuracy().get([1, 0]))));
 
+// --- Feature Importance ---
+// Menunjukkan seberapa besar kontribusi setiap band dalam keputusan model RF
+// Band dengan nilai tinggi = sangat krusial; bandingkan fitur baru vs lama
+print('=== FEATURE IMPORTANCE (urut nilai importance) ===');
+print('Importance per band:', classifier.explain().get('importance'));
+
 Map.addLayer(s2Comp, { bands: ['B4', 'B3', 'B2'], min: 0, max: 3000 }, 'Sentinel-2 RGB (Original)');
 
 // ============================================================
@@ -343,7 +425,7 @@ Export.table.toDrive({
 });
 
 // ============================================================
-// 8. TIME SERIES PREDICTION (2022-2025)
+// 8. TIME SERIES PREDICTION (2019-2025)
 // ============================================================
 
 var yearColors = {
@@ -359,10 +441,10 @@ var yearsToCheck = ['2019'];
 
 yearsToCheck.forEach(function (yr) {
     var start = yr + '-04-01';
-    var end = yr + '-10-31';
+    var end   = yr + '-10-31';
 
     // --- 1. REPEAT DATA PREP (Sentinel-2) ---
-    var s2_yr = getS2Clean(aoi, start, end);
+    var s2_yr    = getS2Clean(aoi, start, end);
     var s2Comp_yr = addS2IndicesComplete(s2_yr).select(s2Bands.concat(s2IndicesBands));
 
     // --- 2. REPEAT DATA PREP (Landsat-8) ---
@@ -378,14 +460,11 @@ yearsToCheck.forEach(function (yr) {
         .map(cosineCorrection).map(refinedLee).median().clip(aoi).toFloat();
 
     // --- 4. REPEAT DATA PREP (PALSAR) ---
-    var palsarCol = ee.ImageCollection(
-        'JAXA/ALOS/PALSAR/YEARLY/SAR_EPOCH'
-    ).filterDate(yr + '-01-01', yr + '-12-31');
-
+    var palsarCol   = ee.ImageCollection('JAXA/ALOS/PALSAR/YEARLY/SAR_EPOCH')
+        .filterDate(yr + '-01-01', yr + '-12-31');
     var palsarCount = palsarCol.size();
 
     print('PALSAR ' + yr + ' image count:', palsarCount);
-
     print('PALSAR ' + yr + ' status:', ee.Algorithms.If(
         palsarCount.gt(0),
         'OK - using ' + yr + ' PALSAR',
@@ -395,55 +474,48 @@ yearsToCheck.forEach(function (yr) {
     var palsarRaw = ee.Image(ee.Algorithms.If(
         palsarCount.gt(0),
         palsarCol.median().clip(aoi),
-        ee.ImageCollection(
-            'JAXA/ALOS/PALSAR/YEARLY/SAR_EPOCH'
-        )
-            .filterDate('2022-01-01', '2022-12-31')
-            .median()
-            .clip(aoi)
+        ee.ImageCollection('JAXA/ALOS/PALSAR/YEARLY/SAR_EPOCH')
+            .filterDate('2022-01-01', '2022-12-31').median().clip(aoi)
     ));
-
     var palsar_yr = convertDNtoSigma0(palsarRaw).toFloat();
 
     // --- 5. REPEAT INDICES & TEXTURES ---
-    var rfdi_yr = s1Comp_yr.select('VV').subtract(s1Comp_yr.select('VH'))
+    var rfdi_yr      = s1Comp_yr.select('VV').subtract(s1Comp_yr.select('VH'))
         .divide(s1Comp_yr.select('VV').add(s1Comp_yr.select('VH'))).rename('RFDI');
     var ndi_palsar_yr = palsar_yr.select('HH_sigma0').subtract(palsar_yr.select('HV_sigma0'))
         .divide(palsar_yr.select('HH_sigma0').add(palsar_yr.select('HV_sigma0'))).rename('NDI_PALSAR');
-    var dpsvi_s1_yr = s1Comp_yr.select('VH').divide(s1Comp_yr.select('VV').add(s1Comp_yr.select('VH'))).rename('DPSVI_S1');
+    var dpsvi_s1_yr  = s1Comp_yr.select('VH').divide(s1Comp_yr.select('VV').add(s1Comp_yr.select('VH'))).rename('DPSVI_S1');
     var radarIndices_yr = ee.Image.cat([rfdi_yr, ndi_palsar_yr, dpsvi_s1_yr]);
 
     var textures_yr = s1Comp_yr.select('VV').multiply(100).toInt().glcmTexture({ size: 4 })
         .select(['VV_asm', 'VV_contrast', 'VV_var', 'VV_ent']).toFloat();
 
-    // --- 6. STACK & NORMALIZE ---
+    // --- 6. HITUNG FITUR BARU (per-tahun) ---
+    var temporalFeatures_yr = computeTemporalFeatures(aoi, start, end);
+    var dynamicFeatures_yr  = computeDynamicFeatures(s2Comp_yr, aoi);
+    // slope, elevation, distToRiver, permanentWaterMask = STATIK → langsung pakai dari atas
+
+    // --- 7. STACK & NORMALIZE ---
     var rawStack_yr = s2Comp_yr
         .addBands(l8Comp_yr)
         .addBands(s1Comp_yr.select(['VV', 'VH']))
         .addBands(palsar_yr.select(['HH_sigma0', 'HV_sigma0']))
         .addBands(radarIndices_yr)
         .addBands(textures_yr)
+        // === FITUR BARU — urutan HARUS identik dengan featureStack training ===
+        .addBands(dynamicFeatures_yr.distTurbidWater)
+        .addBands(temporalFeatures_yr.ndviStdDev)
+        .addBands(temporalFeatures_yr.bsiStdDev)
+        .addBands(slope)        // statik
+        .addBands(elevation)    // statik
+        .addBands(distToRiver)  // statik
+        // ===================================================================
         .unmask(0).toFloat();
 
-    // var stats_yr = rawStack_yr.reduceRegion({
-    //   reducer: ee.Reducer.minMax(), geometry: aoi, scale: 2000, bestEffort: true, maxPixels: 1e9
-    // });
-
-    // var normalizedList_yr = bandNames.map(function(b){
-    //   var min = ee.Number(stats_yr.get(ee.String(b).cat('_min')));
-    //   var max = ee.Number(stats_yr.get(ee.String(b).cat('_max')));
-    //   var band = rawStack_yr.select([b]);
-    //   return band.subtract(min).divide(max.subtract(min).max(1e-6)).rename([b]).toFloat();
-    // });
-
-    // var finalStack_yr = ee.ImageCollection.fromImages(normalizedList_yr).toBands().rename(bandNames);
     var standardizedList_yr = bandNames.map(function (b) {
-
         var band = rawStack_yr.select([b]);
-
         var mean = ee.Number(stats.get(ee.String(b).cat('_mean')));
-        var std = ee.Number(stats.get(ee.String(b).cat('_stdDev')));
-
+        var std  = ee.Number(stats.get(ee.String(b).cat('_stdDev')));
         return band.subtract(mean)
             .divide(std.max(1e-6))
             .rename([b])
@@ -454,8 +526,15 @@ yearsToCheck.forEach(function (yr) {
         .fromImages(standardizedList_yr)
         .toBands()
         .rename(bandNames);
-    // --- 7. PREDICT & SHOW LAYER ---
-    var classified_yr = finalStack_yr.classify(classifier);
+
+    // --- 8. PREDICT & APPLY JRC PERMANENT WATER MASK ---
+    var classified_raw_yr = finalStack_yr.classify(classifier);
+
+    // Mask permanent water bodies: gosong pasir, sandbar, danau tetap
+    // Menghilangkan noise prediksi di badan sungai TANPA menyentuh tepian sungai
+    // (piksel tambang di tepi sungai ≠ piksel yang selalu tergenang air)
+    var classified_yr = classified_raw_yr.where(permanentWaterMask, 0);
+
     var layerColor = yearColors[yr];
 
     Map.addLayer(
@@ -468,7 +547,7 @@ yearsToCheck.forEach(function (yr) {
     Export.image.toAsset({
         image: classified_yr.select('classification').rename('asgm').toByte(),
         description: 'ASGM_Classification_' + yr + '_Jambi_FIX',
-        assetId: 'ASGM_Classification_' + yr + 'Jambi_FIX',
+        assetId: 'projects/asgm-484112/assets/ASGM_Classification_' + yr + 'Jambi_FIX',
         region: aoi,
         scale: 10,
         maxPixels: 1e13

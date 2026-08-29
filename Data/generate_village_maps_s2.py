@@ -15,15 +15,20 @@ YEAR = 2019   # <-- Ganti ke 2022 jika ingin generate peta 2022
 GEE_PROJECT = 'ee-faariskhairrudin-483802'
 
 CONFIGS = {
-    2019: {
-        'asgm_path':       'Data/ASGM_Jambi_2019/ASGM_Jambi_2019_Clean_v2.shp',
+    # 2019: {
+    #     'asgm_path':       'Data/ASGM_Jambi_2019/ASGM_Jambi_2019_Clean_v2.shp',
+    #     'geojson_path':    'Data/Batas Wilayah/Batas_Desa_Hasil_Validasi_2019.geojson',
+    #     'output_dir':      'Data/Peta_Per_Desa_2019_S2_WhiteBg',
+    # },
+        2019: {
+        'asgm_path':       'Data/ASGM_Jambi_QGIS_NEWEST_2019/ASGM_JAMBI_2019_NEWEST.shp',
         'geojson_path':    'Data/Batas Wilayah/Batas_Desa_Hasil_Validasi_2019.geojson',
-        'output_dir':      'Data/Peta_Per_Desa_2019_S2',
-    },
+        'output_dir':      'Data/Peta_Per_Desa_2019_S2_WhiteBg_method_2',
+    },    
     2022: {
         'asgm_path':       'Data/ASGM_JAMBI_2022_V2/ASGM_Jambi_2022_Clean_V2.shp',
         'geojson_path':    'Data/Batas Wilayah/Batas_Desa_Hasil_Validasi.geojson',
-        'output_dir':      'Data/Peta_Per_Desa_2022_S2',
+        'output_dir':      'Data/Peta_Per_Desa_2022_S2_WhiteBg',
     },
 }
 
@@ -41,16 +46,16 @@ except Exception as e:
 # =============================================================
 def fetch_s2_basemap(xmin, ymin, xmax, ymax, year, max_retries=5):
     geom = ee.Geometry.Rectangle([xmin, ymin, xmax, ymax])
-    
+
     # Ambil koleksi Sentinel-2 sepanjang tahun, filter awan < 20%
     s2 = ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED") \
            .filterBounds(geom) \
            .filterDate(f'{year}-01-01', f'{year}-12-31') \
            .filterMetadata('CLOUDY_PIXEL_PERCENTAGE', 'less_than', 20)
-    
+
     # Buat komposit median & visualisasi True Color
     img = s2.median().visualize(min=0, max=3000, bands=['B4', 'B3', 'B2'])
-    
+
     for attempt in range(max_retries):
         try:
             url = img.getThumbURL({
@@ -58,7 +63,7 @@ def fetch_s2_basemap(xmin, ymin, xmax, ymax, year, max_retries=5):
                 'dimensions': 1200,  # Max pixel dimensi panjang
                 'format': 'png'
             })
-            
+
             r = requests.get(url, timeout=60)
             if r.status_code == 200:
                 return Image.open(io.BytesIO(r.content)).convert('RGB')
@@ -116,6 +121,7 @@ def process_tp(village_row, asgm_gdf_path, cfg, year):
 
     fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(fig_w, panel_h + 1.5), dpi=130,
                                       gridspec_kw={'wspace': 0.04})
+    fig.patch.set_facecolor('white') # BACKGROUND PUTIH
 
     village_gdf = gpd.GeoDataFrame({'geometry': [geometry]}, crs="EPSG:4326")
 
@@ -124,13 +130,14 @@ def process_tp(village_row, asgm_gdf_path, cfg, year):
         (ax_r, True,  f'Sentinel-2 {year} + Prediksi PETI'),
     ]:
         ax.imshow(sat_img, extent=[xmin, xmax, ymin, ymax], aspect='auto', origin='upper')
+        # Batas desa diubah warnanya jadi biru tua agar terlihat jelas
         village_gdf.plot(ax=ax, facecolor='none', edgecolor='#00FFFF', linewidth=2.0, linestyle='--')
         if show_asgm and len(asgm_clipped) > 0:
             asgm_clipped.plot(ax=ax, facecolor=ASGM_COLOR, edgecolor='black', linewidth=0.3, alpha=0.85)
         ax.set_xlim(xmin, xmax); ax.set_ylim(ymin, ymax); ax.axis('off')
         ax.text(0.5, 0.99, label, transform=ax.transAxes, fontsize=9,
-                fontweight='bold', color='white', ha='center', va='top',
-                bbox=dict(boxstyle='round,pad=0.3', facecolor='#1B2A4A', edgecolor='none', alpha=0.88))
+                fontweight='bold', color='black', ha='center', va='top',
+                bbox=dict(boxstyle='round,pad=0.3', facecolor='white', edgecolor='black', alpha=0.88))
 
     ax_r.text(0.02, 0.03,
         f"📊 STATISTIK DETEKSI {year}:\n"
@@ -138,22 +145,22 @@ def process_tp(village_row, asgm_gdf_path, cfg, year):
         f"• Total Luas     : {total_luas:.2f} Ha\n"
         f"• Status Survei : TERCATAT PETI (EXCEL)\n"
         f"• Evaluasi       : True Positive (TP)",
-        transform=ax_r.transAxes, fontsize=8.5, verticalalignment='bottom', color='white',
-        bbox=dict(boxstyle='round,pad=0.5', facecolor='black', edgecolor='#00FFFF', alpha=0.88))
+        transform=ax_r.transAxes, fontsize=8.5, verticalalignment='bottom', color='black',
+        bbox=dict(boxstyle='round,pad=0.5', facecolor='white', edgecolor='black', alpha=0.88))
 
     ax_r.legend(handles=[
         mpatches.Patch(facecolor='none', edgecolor='#00FFFF', linewidth=2, linestyle='--', label='Batas Desa'),
         mpatches.Patch(color=ASGM_COLOR, label=f'PETI Terdeteksi {year}'),
-    ], loc='lower right', fontsize=8.5, framealpha=0.88, facecolor='black', labelcolor='white', edgecolor='#00FFFF')
+    ], loc='lower right', fontsize=8.5, framealpha=0.88, facecolor='white', labelcolor='black', edgecolor='black')
 
     fig.suptitle(
         f"PETA DETEKSI PETI (ASGM) - DESA {desa.upper()}\n"
         f"Kec. {kec}  |  Kab. {kab}  |  Prov. Jambi  |  Basemap: Sentinel-2 {year} (GEE)",
-        fontsize=11, fontweight='bold', color='white', y=0.99,
-        bbox=dict(boxstyle='round,pad=0.5', facecolor='#1B2A4A', edgecolor='none', alpha=0.95))
+        fontsize=11, fontweight='bold', color='black', y=0.99,
+        bbox=dict(boxstyle='round,pad=0.5', facecolor='white', edgecolor='none', alpha=0.95))
 
     plt.tight_layout(rect=[0, 0, 1, 0.93])
-    plt.savefig(save_path, bbox_inches='tight', dpi=130, facecolor='#0a0a0a')
+    plt.savefig(save_path, bbox_inches='tight', dpi=130, facecolor='white')
     plt.close(fig)
     time.sleep(1.5) # Jeda antar desa agar tidak kena limit
     return f"OK: {desa}"
@@ -184,6 +191,7 @@ def process_fn(village_row, cfg, year):
     panel_h = 10.0
     panel_w = 12.0
     fig, ax = plt.subplots(figsize=(panel_w, panel_h + 1.5), dpi=130)
+    fig.patch.set_facecolor('white')
 
     ax.imshow(sat_img, extent=[xmin, xmax, ymin, ymax], aspect='auto', origin='upper')
     village_gdf = gpd.GeoDataFrame({'geometry': [geometry]}, crs="EPSG:4326")
@@ -195,20 +203,20 @@ def process_fn(village_row, cfg, year):
         f"• Status Survei : TERCATAT PETI (EXCEL)\n"
         f"• Evaluasi       : False Negative (FN)\n"
         f"• Kemungkinan   : Area < 0.5 Ha / tertutup awan",
-        transform=ax.transAxes, fontsize=9, verticalalignment='bottom', color='white',
-        bbox=dict(boxstyle='round,pad=0.5', facecolor='#5D0000', edgecolor='#FF4444', alpha=0.92))
+        transform=ax.transAxes, fontsize=9, verticalalignment='bottom', color='black',
+        bbox=dict(boxstyle='round,pad=0.5', facecolor='#FFF0F0', edgecolor='red', alpha=0.92))
 
     ax.legend(handles=[mpatches.Patch(facecolor='none', edgecolor='#00FFFF', linewidth=2, linestyle='--', label='Batas Desa')],
-              loc='lower right', fontsize=8.5, framealpha=0.88, facecolor='black', labelcolor='white', edgecolor='#00FFFF')
+              loc='lower right', fontsize=8.5, framealpha=0.88, facecolor='white', labelcolor='black', edgecolor='black')
 
     fig.suptitle(
         f"PETA DETEKSI PETI (ASGM) - DESA {desa.upper()} [TIDAK TERDETEKSI]\n"
         f"Kec. {kec}  |  Kab. {kab}  |  Prov. Jambi  |  Basemap: Sentinel-2 {year} (GEE)",
-        fontsize=11, fontweight='bold', color='white', y=0.99,
-        bbox=dict(boxstyle='round,pad=0.5', facecolor='#4A1B1B', edgecolor='none', alpha=0.95))
+        fontsize=11, fontweight='bold', color='black', y=0.99,
+        bbox=dict(boxstyle='round,pad=0.5', facecolor='white', edgecolor='none', alpha=0.95))
 
     plt.tight_layout(rect=[0, 0, 1, 0.93])
-    plt.savefig(save_path, bbox_inches='tight', dpi=130, facecolor='#0a0a0a')
+    plt.savefig(save_path, bbox_inches='tight', dpi=130, facecolor='white')
     plt.close(fig)
     time.sleep(1.5) # Jeda antar desa agar tidak kena limit
     return f"OK: {desa}"
@@ -217,7 +225,7 @@ def process_fn(village_row, cfg, year):
 # MAIN
 # =============================================================
 if __name__ == '__main__':
-    print(f"=== GENERASI PETA SATELIT SENTINEL-2 {YEAR} (SEKUENSIAL AMAN) ===")
+    print(f"=== GENERASI PETA SATELIT SENTINEL-2 {YEAR} (BACKGROUND PUTIH) ===")
     print(f"   Menggunakan GEE Project: {GEE_PROJECT}")
     os.makedirs(CFG['output_dir'], exist_ok=True)
 
@@ -242,21 +250,20 @@ if __name__ == '__main__':
     print(f"2. Mulai secara sekuensial (1 per satu) untuk menghindari limit GEE...\n")
 
     # Ambil list file yang sudah pernah di-generate supaya bisa di-resume!
-    def is_done(desa, is_fn=False):
-        # Cek apakah nama file untuk desa ini sudah ada di dalam folder output
+    def is_done(kec, desa):
+        safe_name = f"{kec}_{desa}".replace(" ", "_").replace("/", "_")
         for root, dirs, files in os.walk(CFG['output_dir']):
-            for f in files:
-                if f.replace('.png', '').endswith(desa.replace(" ", "_").replace("/", "_")):
-                    return True
+            if f"{safe_name}.png" in files:
+                return True
         return False
 
     # --- TP ---
     done_tp = 0
     for i, row in enumerate(tp_rows, 1):
-        if is_done(row['desa'], is_fn=False):
+        if is_done(row['kec'], row['desa']):
             done_tp += 1
             continue # Skip yang sudah sukses di-generate sebelumnya
-        
+
         result = process_tp(row, CFG['asgm_path'], CFG, YEAR)
         done_tp += 1
         print(f"   ✓ [TP] {done_tp}/{len(tp_rows)} selesai | {result}")
@@ -264,10 +271,10 @@ if __name__ == '__main__':
     # --- FN ---
     done_fn = 0
     for i, row in enumerate(fn_rows, 1):
-        if is_done(row['desa'], is_fn=True):
+        if is_done(row['kec'], row['desa']):
             done_fn += 1
             continue
-            
+
         result = process_fn(row, CFG, YEAR)
         done_fn += 1
         print(f"   ✓ [FN] {done_fn}/{len(fn_rows)} selesai | {result}")

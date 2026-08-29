@@ -22,3 +22,14 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Data/Archive_Old_Scripts/
+
+# Generated Heavy Map Renderings (PNGs)
+Data/Peta_Per_Desa*/
+Data/Batas Wilayah/
+Data/ASGM_Jambi_2019/
+Data/ASGM_Jambi_QGIS_NEWEST_2019/
+Data/Jambi/
+
+# Raw Large GeoJSON and Unzipped Shapefiles
+Data/*.geojson
+Data/*_OSM_Roads_SHP/

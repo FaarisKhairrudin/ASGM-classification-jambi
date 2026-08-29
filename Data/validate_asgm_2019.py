@@ -71,25 +71,29 @@ print(f"   - Total poligon ASGM terdeteksi: {len(gdf_asgm)}")
 print(f"   - Total desa di wilayah Tebo & Bungo: {len(gdf_desa)}")
 
 # 4. SPATIAL JOIN / OVERLAY BETWEEN ASGM AND VILLAGES
-print("4. Melakukan Tumpang Susun Spasial (Spatial Join)...")
+print("4. Melakukan Tumpang Susun Spasial & Pemotongan Poligon (Intersection)...")
 
-# Kita gunakan sjoin dengan predicate 'intersects' atau 'centroid'
-# Agar poligon tidak terhitung ganda secara signifikan jika berada di perbatasan, 
-# kita hitung intersection geometri sebenarnya
+# Kita pastikan poligon ASGM punya ID unik
 gdf_asgm_indexed = gdf_asgm.copy()
 gdf_asgm_indexed['asgm_id'] = gdf_asgm_indexed.index
 
-# Spatial join: Poligon ASGM mana saja yang masuk ke poligon Desa mana
-joined = gpd.sjoin(gdf_asgm_indexed, gdf_desa, how="inner", predicate="intersects")
+# Agar peringatan overlay tidak muncul untuk CRS geodetik yang belum sejajar, tidak masalah karena sama-sama 4326
+# Melakukan overlay intersection (memotong kue tambang pakai cetakan batas desa)
+intersected = gpd.overlay(gdf_asgm_indexed, gdf_desa, how="intersection")
 
-print(f"   - Berhasil memetakan {len(joined)} irisan lokasi tambang ke desa.")
+# Hitung ulang luasan dari potongan-potongan tersebut!
+# Untuk menghitung luas secara akurat dalam satuan meter persegi, kita proyeksikan ke CRS Equal-Area (Cylindrical Equal Area EPSG:6933)
+intersected_eq = intersected.to_crs("EPSG:6933")
+intersected['area_ha_clipped'] = intersected_eq.geometry.area / 10000.0 # meter persegi ke Hektar
+
+print(f"   - Berhasil memotong dan memetakan {len(intersected)} fragmen lokasi tambang ke desa.")
 
 # 5. AGREGASI DATA KLASTER & LUASAN PER DESA
-print("5. Menghitung statistik luasan dan klaster per desa...")
+print("5. Menghitung statistik luasan (potongan real) dan klaster per desa...")
 
-stats_per_desa = joined.groupby('adm4_pcode').agg(
+stats_per_desa = intersected.groupby('adm4_pcode').agg(
     total_klaster=('asgm_id', 'nunique'),
-    total_luas_ha=('area_ha', 'sum'),
+    total_luas_ha=('area_ha_clipped', 'sum'),
     klaster_small=('size_class', lambda x: (x == 'Small').sum()),
     klaster_medium=('size_class', lambda x: (x == 'Medium').sum()),
     klaster_large=('size_class', lambda x: (x == 'Large').sum())
