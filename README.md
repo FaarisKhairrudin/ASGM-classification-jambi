@@ -17,6 +17,7 @@ Skrip JavaScript untuk dijalankan di GEE Code Editor:
 * **`04_export_clean_vector.js`**: Framework post-processing multi-sumber (OSM Roads 2024, Dynamic World, ESA) dan ekspor Shapefile (`.shp`) murni tambang bersih ($\ge 0.5\text{ Ha}$) ke Google Drive.
 * **`05_ui_analysis_prediction.js`**: Antarmuka dashboard visual interaktif di GEE.
 * **`06_generate_csv_report.js`**: Otomatisasi perhitungan CSV: breakdown False Positive ($\ge 0.5\text{ Ha}$) dan statistik ukuran tambang bersih (Small: $2.5\text{--}10\text{ Ha}$, Medium: $10\text{--}55\text{ Ha}$, Large: $> 55\text{ Ha}$).
+* **`06b_calculate_water_fp_report.js`**: Perhitungan instan luasan noise False Positive Sungai / Badan Air Permanen (JRC > 70% + ESA 80) per tahun (2019, 2022–2025) & ekspor CSV ke Google Drive.
 * **`07_visualize_raster_result.js`**: Visualisasi perbandingan raster mentah dengan basemap Sentinel-2.
 * **`08_visualize_vector_flags.js`**: Peta inspeksi interaktif 10-layer di GEE dengan pewarnaan flag poligon (Tambang Asli, Palsu Jalan, Palsu Sawah, Palsu Kota).
 * **`08b_visualize_slope_river_filter.js`**: Skrip uji visual khusus kelerengan lereng DEM SRTM & jarak sungai.
@@ -29,6 +30,7 @@ Skrip mirror yang disesuaikan khusus untuk karakteristik DAS Kalimantan Tengah:
 * **`03_raster_to_vector.js`**: Vektorisasi poligon Kalteng dengan Dual Water Masking (2019, 2022–2025).
 * **`04_export_clean_vector.js`**: Ekspor Shapefile bersih Kalteng ($\ge 0.5\text{ Ha}$) dengan jaringan jalan OSM Kalteng 2024.
 * **`06_generate_csv_report.js`**: Generator CSV statistik dan noise breakdown Kalteng.
+* **`06b_calculate_water_fp_report.js`**: Perhitungan instan luasan noise False Positive Sungai / Badan Air Kalteng per tahun (2019, 2022–2025).
 * **`08_visualize_vector_flags.js`**: Visualisator interaktif GEE untuk wilayah Kalimantan Tengah.
 
 ---

@@ -69,6 +69,7 @@ ValidationProject/
 │   │   ├── 03_raster_to_vector.js          # Vektorisasi batch Jambi (2019, 2022-2025) + Dual Water Mask
 │   │   ├── 04_export_clean_vector.js       # Ekspor SHP murni tambang bersih (12 atribut DBF lengkap)
 │   │   ├── 06_generate_csv_report.js       # Generator CSV FP breakdown & ukuran tambang bersih
+│   │   ├── 06b_calculate_water_fp_report.js # Generator CSV luas False Positive Sungai / Badan Air (2019-2025)
 │   │   ├── 08_visualize_vector_flags.js    # Visualisator interaktif GEE Jambi (Sentinel-2, DW, ESA, OSM)
 │   │   └── Analyse/
 │   │       ├── analyse_asgm_jambi_2022_2025.ipynb   # Jupyter Notebook analisis (English, 1-plot-per-cell)
@@ -79,6 +80,7 @@ ValidationProject/
 │       ├── 03_raster_to_vector.js          # Vektorisasi batch Kalteng (2019, 2022-2025)
 │       ├── 04_export_clean_vector.js       # Ekspor SHP murni tambang Kalteng ke Google Drive
 │       ├── 06_generate_csv_report.js       # Generator CSV Kalteng 2022-2025
+│       ├── 06b_calculate_water_fp_report.js # Generator CSV luas FP Sungai Kalteng (2019-2025)
 │       └── 08_visualize_vector_flags.js    # Visualisator interaktif GEE Kalteng
 ├── Data/
 │   ├── Jambi_OSM_Roads_2024_SHP.zip        # Shapefile jalan OSM Jambi (50.683 segmen)
