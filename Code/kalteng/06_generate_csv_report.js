@@ -136,7 +136,9 @@ var processYearVectors = function (yearStr) {
 
 print('⏳ Menghitung statistik multi-sumber Kalteng (2022 - 2025)...');
 
-var flagCategories = ['TAMBANG_ASLI', 'PALSU_JALAN', 'PALSU_BUKIT', 'PALSU_SAWAH', 'PALSU_KOTA'];
+var flagCategories = ENABLE_SLOPE_FILTER
+    ? ['TAMBANG_ASLI', 'PALSU_JALAN', 'PALSU_SAWAH', 'PALSU_KOTA', 'PALSU_BUKIT']
+    : ['TAMBANG_ASLI', 'PALSU_JALAN', 'PALSU_SAWAH', 'PALSU_KOTA'];
 
 var sizeCategories = [
     { label: 'Small (2.5 - 10 Ha)', min: 2.5, max: 10 },
