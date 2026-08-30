@@ -64,25 +64,25 @@ years.forEach(function (yearStr) {
     // Piksel ASGM Mentah yang jatuh di dalam Alur Air Permanen
     var waterFP = rawRaster.and(permanentWaterMask);
 
-    // Hitung Luas Mentah Total (Ha)
-    var rawAreaHa = rawRaster.multiply(pixelAreaHa).reduceRegion({
+    // Hitung Luas Mentah Total (Ha) dengan explicit rename 'area_ha'
+    var rawDict = rawRaster.multiply(pixelAreaHa).rename('area_ha').reduceRegion({
         reducer  : ee.Reducer.sum(),
         geometry : aoi,
         scale    : SCALE_ANALYSIS,
         maxPixels: 1e13
-    }).get('classification');
+    });
 
-    // Hitung Luas Noise Sungai / Air Permanen (Ha)
-    var waterFpAreaHa = waterFP.multiply(pixelAreaHa).reduceRegion({
+    // Hitung Luas Noise Sungai / Air Permanen (Ha) dengan explicit rename 'area_ha'
+    var waterDict = waterFP.multiply(pixelAreaHa).rename('area_ha').reduceRegion({
         reducer  : ee.Reducer.sum(),
         geometry : aoi,
         scale    : SCALE_ANALYSIS,
         maxPixels: 1e13
-    }).get('classification');
+    });
 
-    var rawAreaNum     = ee.Number(ee.Algorithms.If(rawAreaHa, rawAreaHa, 0));
-    var waterFpAreaNum = ee.Number(ee.Algorithms.If(waterFpAreaHa, waterFpAreaHa, 0));
-    var pctEliminated  = waterFpAreaNum.divide(rawAreaNum).multiply(100);
+    var rawAreaNum     = ee.Number(ee.Algorithms.If(rawDict.contains('area_ha'), rawDict.get('area_ha'), 0));
+    var waterFpAreaNum = ee.Number(ee.Algorithms.If(waterDict.contains('area_ha'), waterDict.get('area_ha'), 0));
+    var pctEliminated  = ee.Algorithms.If(rawAreaNum.gt(0), waterFpAreaNum.divide(rawAreaNum).multiply(100), 0);
 
     // Visualisasi layer noise sungai per tahun di peta
     Map.addLayer(waterFP.selfMask(), 
