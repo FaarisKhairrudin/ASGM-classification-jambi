@@ -15,7 +15,7 @@ var ASSET_PREFIX = 'projects/asgm-506619/assets/ASGM_Jambi_';
 var OSM_ROAD_ASSET = 'projects/asgm-506619/assets/Jambi_OSM_Roads_2024';
 
 var ENABLE_SLOPE_FILTER = false; // [TOGGLE]: Set true jika ingin mengaktifkan filter lereng > 12°
-var MIN_EXPORT_AREA_HA  = 0.05;  // [STANDAR EKSPOR]: Ekspor Shapefile lengkap dari 0.05 Ha (5 piksel)
+var MIN_EXPORT_AREA_HA  = 0.5;   // [STANDAR EKSPOR]: Ekspor Shapefile tetap lengkap dari 0.5 Ha
 
 var region = ee.FeatureCollection('FAO/GAUL/2015/level1')
     .filter(ee.Filter.eq('ADM1_NAME', 'Jambi'));
@@ -132,7 +132,7 @@ years.forEach(function (yearStr) {
         );
 
         var sizeClass = ee.Algorithms.If(area.gte(55), 'Large (>55 Ha)',
-            ee.Algorithms.If(area.gte(10), 'Medium (10-55 Ha)', 'Small (0.05-10 Ha)'));
+            ee.Algorithms.If(area.gte(10), 'Medium (10-55 Ha)', 'Small (0.5-10 Ha)'));
 
         return feature.set({
             'status_flag': finalFlag,
