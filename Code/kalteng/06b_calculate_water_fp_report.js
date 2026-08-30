@@ -2,13 +2,9 @@
 // 06b_calculate_water_fp_report.js (KALIMANTAN TENGAH)
 // Menghitung Luas False Positive Alur Sungai / Air Permanen (2019, 2022 - 2025)
 //
-// METODE:
-//   Mengukur tumpang tindih piksel antara Raster Mentah ASGM Kalteng
-//   dengan Dual Permanent Water Mask (JRC Occurrence > 70% OR ESA WorldCover == 80).
-//
-// KEUNGGULAN:
-//   - Eksekusi sangat cepat (< 5 detik) berbasis perhitungan piksel (reduceRegion).
-//   - Menghasilkan angka luas (Hektar) noise sungai per tahun & ekspor CSV ke Drive.
+// FORMAT OUTPUT TABEL:
+//   Kolom: Year, Status_Flag (PALSU_SUNGAI), Total_Area_Ha
+//   (Format 100% identik & kompatibel dengan ASGM_Kalteng_False_Positive_Breakdown_2022_2025.csv)
 // ============================================================
 
 // ============================================================
@@ -92,14 +88,14 @@ years.forEach(function (yearStr) {
     Map.addLayer(waterFP.selfMask(), 
         { palette: ['00FFFF'] }, '2. 🌊 Noise Sungai Tereliminasi ' + yearStr, yearStr === '2024');
 
+    // Format atribut persis sama dengan tabel FP report (Year, Status_Flag, Total_Area_Ha)
     listWaterFPReport.push(ee.Feature(null, {
         'Year'              : yearStr,
-        'Province'          : REGION_NAME,
-        'Status_Flag'       : 'PALSU_AIR_SUNGAI',
-        'Water_FP_Area_Ha'  : waterFpAreaNum,
+        'Status_Flag'       : 'PALSU_SUNGAI',
+        'Total_Area_Ha'     : waterFpAreaNum,
         'Raw_Mine_Area_Ha'  : rawAreaNum,
         'Pct_Eliminated_Pct': pctEliminated,
-        'Filter_Method'     : 'Dual Water Mask (JRC Occurrence > 70% OR ESA WorldCover == 80)'
+        'Province'          : REGION_NAME
     }));
 });
 
@@ -115,7 +111,7 @@ print(fcWaterFPReport);
 print('============================================================');
 
 // ============================================================
-// 5. EXPORT CSV KE GOOGLE DRIVE
+// 5. EXPORT CSV KE GOOGLE DRIVE (FORMAT SAMA DENGAN FP REPORT)
 // ============================================================
 
 Export.table.toDrive({
@@ -124,7 +120,7 @@ Export.table.toDrive({
     folder        : 'ASGM_Kalteng_Report',
     fileNamePrefix: 'ASGM_Kalteng_Water_False_Positive_2019_2025',
     fileFormat    : 'CSV',
-    selectors     : ['Year', 'Province', 'Status_Flag', 'Water_FP_Area_Ha', 'Raw_Mine_Area_Ha', 'Pct_Eliminated_Pct', 'Filter_Method']
+    selectors     : ['Year', 'Status_Flag', 'Total_Area_Ha', 'Raw_Mine_Area_Ha', 'Pct_Eliminated_Pct', 'Province']
 });
 
 print('✅ TASK CSV NOISE SUNGAI KALTENG SIAP DI TAB TASKS!');
